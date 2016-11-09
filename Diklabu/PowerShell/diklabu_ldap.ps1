@@ -158,7 +158,7 @@ function Get-LDAPCourses
     (
         # Searchbase (Unterordner in denen sich die Klassen befinden)
         [Parameter(Position=2)]
-        [String]$searchbase="OU=IT,OU=Schüler,DC=mmbbs,DC=local"
+        [String]$searchbase="OU=Schüler,DC=mmbbs,DC=local"
 
     )
 
@@ -201,7 +201,7 @@ function Get-LDAPCourse
         [String]$KNAME,
         # Searchbase (Unterordner in denen sich die Klassen befinden)
         [Parameter(Position=2)]
-        [String]$searchbase="OU=IT,OU=Schüler,DC=mmbbs,DC=local"
+        [String]$searchbase="OU=Schüler,DC=mmbbs,DC=local"
 
     )
 
@@ -244,7 +244,7 @@ function Get-LDAPCourseMember
         [String]$KNAME,
         # Searchbase (Unterordner in denen sich die Klassen befinden)
         [Parameter(Position=2)]
-        [String]$searchbase="OU=IT,OU=Schüler,DC=mmbbs,DC=local"
+        [String]$searchbase="OU=Schüler,DC=mmbbs,DC=local"
 
     )
     Begin
