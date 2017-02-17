@@ -11,8 +11,7 @@
             if ($teams.ContainsKey($te) -eq $false) {
                 $teams[$te]=@();
             }
-            $teams[$te]+=$teacher;
-        
+            $teams[$te]+=$teacher;        
         }    
     }
     $teams
@@ -23,7 +22,7 @@ foreach ($tm in $tas.GetEnumerator()) {
     Write-Host "Synchronisiere Team "$tm.Name -BackgroundColor DarkGreen
     $group= Get-MoodleCohorts | Where-Object {$_.idnumber -eq $tm.Name}
     if (-not $group) {
-        Write-Warning "Gruppe exitsiert nicht und wird angelegt"
+        Write-Warning "Gruppe $($tm.Name) existiert nicht und wird angelegt"
         $group=New-MoodleCohort -name $tm.Name -idnumber $tm.Name -force
     }
     $tm.Value | Get-MoodleUser -PROPERTYTYPE EMAIL | ForEach-Object {$_.id} | Sync-MoodleCohortMember -cohortid $group.id -force
