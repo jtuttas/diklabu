@@ -1,8 +1,5 @@
 ﻿<#
-    ToDo:
-    - Export-BZeugnis .. erzeugt eine Excel Datei
-    - Import-BZeugnis .. liest eine Excel Datei
-    - Send-BZeugnis .... versendet eine Zeúgnisliste via EMail an KLassenlehrer
+   
 #>
 
 function Connect-BbsZeugnis
@@ -31,11 +28,11 @@ function Connect-BbsZeugnis
                 break;
             }
         }
-        $global:connection = new-object System.Data.OleDb.OleDbConnection
+        $global:connectionz = new-object System.Data.OleDb.OleDbConnection
         try{
  
-            $global:connection.ConnectionString="Provider=Microsoft.ACE.OLEDB.12.0;Data Source=$location\zeugnis_XP.mdb; Jet OLEDB:System Database=$location\System.mdw;User ID=$user_ID;Password=$user_password;"
-            $global:connection.Open()
+            $global:connectionz.ConnectionString="Provider=Microsoft.ACE.OLEDB.12.0;Data Source=$location\zeugnis_XP.mdb; Jet OLEDB:System Database=$location\System.mdw;User ID=$user_ID;Password=$user_password;"
+            $global:connectionz.Open()
             Write-Verbose "Okay, db geöffnet"
             Write-Verbose "Lese Notenbezeichnungen"
             $global:grades = Get-BZGrades
@@ -47,11 +44,12 @@ function Connect-BbsZeugnis
             $global:remarks = Get-BZRemarks
             Write-Verbose "Lese Durchschnittsnoten"
             $global:dnote = Get-BZAverageGrades
-            $global:connection 
+            $global:connectionz 
         }
         catch {        
             Write-Error "Fehler beim Öffnen von BBS-Zeugnis $($_.ErrorDetails.Message)"
             $_
+            throw "Failed to Connect to BBS Zeugnis"
         }
         Set-Keystore -key "bbszeugnis" -server $location
     }
@@ -81,6 +79,10 @@ function Connect-BbsZeugnis
 .EXAMPLE
    "FML2-","FML1-" | Get-BZGrade 
    Liest die Zeugnisdaten der Schüler der Klassen FML2- und FML1-
+.EXAMPLE
+   Import-Excel C:\Users\jtutt\Documents\NetBeansProjects\diklabu\Diklabu\PowerShell\Zeugnisschreibung\export.xlsx | Get-BZGrade
+   Liest die Zeugnisdaten aus der Excel Tabelle 
+
 #>
 function Get-BZGrade
 {
@@ -90,29 +92,34 @@ function Get-BZGrade
         # NR_SCHÜLER
         [Parameter(Mandatory=$true,
                    ValueFromPipeline=$true,
+                   ValueFromPipelineByPropertyName=$true,
                    Position=0,ParameterSetName='byID')]
         [int[]]$NR_SCHÜLER,
         # K_NAME
         [Parameter(Mandatory=$true,
                    ValueFromPipeline=$true,
+                   ValueFromPipelineByPropertyName=$true,
                    Position=0,ParameterSetName='byKNAME')]
         [String[]]$KNAME,
-
+        # Zeugnisdatum
+        [Parameter(ValueFromPipelineByPropertyName=$true)]
         [DateTime]$Zeugnisdatum,
+        # Zeugnisart
+        [Parameter(ValueFromPipelineByPropertyName=$true)]
         [String]$Zeugnisart
 
     )
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
@@ -124,7 +131,7 @@ function Get-BZGrade
             $obj=$KNAME
         }
         $obj | ForEach-Object {
-            $command = $global:connection.CreateCommand()
+            $command = $global:connectionz.CreateCommand()
             if ($NR_SCHÜLER) {
     	        $command.CommandText = "Select * From SQL_NOTE where NR_SCHÜLER=$_"
             }
@@ -137,13 +144,13 @@ function Get-BZGrade
             $schueler=@();
             foreach ($item in $dataset.Tables[0]) {
                 #$item
-                $sch="" | Select-Object -Property "NR_SCHÜLER","NNAME","VNAME","GEBDAT","KL_NAME","BILDUNGSGANG","Abschluss_Vorbildung"
+                $sch="" | Select-Object -Property "NR_SCHÜLER","NNAME","VNAME","Abschluss_Vorbildung","KL_NAME"
                 $sch.NR_SCHÜLER=$item.NR_SCHÜLER
                 $sch.NNAME=$item.NNAME;
                 $sch.VNAME=$item.VNAME;
-                $sch.GEBDAT=$item.GEBDAT;
+                #$sch.GEBDAT=$item.GEBDAT;
                 $sch.KL_NAME=$item.KL_NAME;
-                $sch.BILDUNGSGANG=$item.TAKLSTORG;
+                #$sch.BILDUNGSGANG=$item.TAKLSTORG;
                 $sch.Abschluss_Vorbildung=$item.ABSCHLUSS;
                 foreach ($property in $item.PSObject.Properties) { 
                     #Write-Host "Teste $($property.Name) mit $($property.Value)"
@@ -207,13 +214,13 @@ function Get-BZGrades
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
             else {
-                $command = $global:connection.CreateCommand()
+                $command = $global:connectionz.CreateCommand()
     	        $command.CommandText = "Select * From SQL_Z_SCHL"
                 $dataset = New-Object System.Data.DataSet
 	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
@@ -227,7 +234,7 @@ function Get-BZGrades
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
@@ -250,13 +257,13 @@ function Get-BZAvSv
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnisn eine Verbindung aufbauen"
                 return;
             }
             else {
-                $command = $global:connection.CreateCommand()
+                $command = $global:connectionz.CreateCommand()
     	        $command.CommandText = "Select * From SQL_Z_SZV"
                 $dataset = New-Object System.Data.DataSet
 	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
@@ -270,7 +277,7 @@ function Get-BZAvSv
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
@@ -293,26 +300,26 @@ function Get-BZAnnotations
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
             else {
-                $command = $global:connection.CreateCommand()
+                $command = $global:connectionz.CreateCommand()
     	        $command.CommandText = "Select * From SQL_Z_VERM"
                 $dataset = New-Object System.Data.DataSet
 	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
                 $out=$adapter.Fill($dataset)
                 $obj=@{}
                 foreach ($item in $dataset.Tables[0]) {
-                    $obj[""+[String]$item.VERM]=$item.TEXT
+                    $obj[""+$([String]$item.VERM).Replace(".",",")]=$item.TEXT
                 } 
                 $obj
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
@@ -335,13 +342,13 @@ function Get-BZAverageGrades
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
             else {
-                $command = $global:connection.CreateCommand()
+                $command = $global:connectionz.CreateCommand()
     	        $command.CommandText = "Select * From SQL_Z_DN"
                 $dataset = New-Object System.Data.DataSet
 	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
@@ -354,7 +361,7 @@ function Get-BZAverageGrades
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
@@ -376,67 +383,32 @@ function Get-BZRemarks
 
     Begin
     {
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
             else {
-                $command = $global:connection.CreateCommand()
+                $command = $global:connectionz.CreateCommand()
     	        $command.CommandText = "Select * From SQL_Z_BEM"
                 $dataset = New-Object System.Data.DataSet
 	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
                 $out=$adapter.Fill($dataset)
                 $obj=@{}
                 foreach ($item in $dataset.Tables[0]) {
-                    $obj[""+[String]$item.BEM]=$item.TEXT
+                    $obj[""+$([String]$item.BEM).Replace(".",",")]=$item.TEXT
                 } 
                 $obj;
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
     }
 }
 
 
-function examine
-{
-    [CmdletBinding()]
-    Param
-    (
-        # NR_SCHÜLER
-        [Parameter(Mandatory=$true,
-                   ValueFromPipeline=$true,
-                   Position=0)]
-        [String]$table
-    )
-
-    Begin
-    {
-        if ($global:connection) {
-            if ($global:connection.State -eq "Open") {
-                $command = $global:connection.CreateCommand()
-	            $command.CommandText = "Select * From $table"
-
-                $dataset = New-Object System.Data.DataSet
-	            $adapter = New-Object System.Data.OleDb.OleDbDataAdapter $command
-                $out=$adapter.Fill($dataset)
-                foreach ($item in $dataset.Tables[0]) {
-                 $item
-                } 
-            }
-            else {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
-            }
-        }
-        else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
-        }
-    }
-}
 
 <#
 .Synopsis
@@ -455,7 +427,7 @@ function Set-BZGrade
     [CmdletBinding()]
     Param
     (
-        # NR_SCHÜLER
+        # Zeugnisobjekt
         [Parameter(Mandatory=$true,
                    ValueFromPipeline=$true,
                    Position=0)]
@@ -467,14 +439,14 @@ function Set-BZGrade
     Begin
     {
         
-        if ($global:connection) {
-            if ($global:connection.State -ne "Open") {
-                Write-Error "Verbindung zu BBS Planung ist nicht geöffnet, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+        if ($global:connectionz) {
+            if ($global:connectionz.State -ne "Open") {
+                Write-Error "Verbindung zu BBS Zeugnis ist nicht geöffnet, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
                 return;
             }
         }
         else {
-            Write-Error "Es existiert noch keine Verbindung zu BBS Planung, evtl. zunächst mit Connect-BBSPlan eine Verbindung aufbauen"
+            Write-Error "Es existiert noch keine Verbindung zu BBS Zeugnis, evtl. zunächst mit Connect-BBSZeugnis eine Verbindung aufbauen"
             return;
         }
         $outObj = "" | Select-Object -Property "NR_SCHÜLER","success","msg","warnings","Warning_msg"
@@ -483,10 +455,10 @@ function Set-BZGrade
         Write-Verbose "SET Schüler Nr=$($zeugnisObj.NR_SCHÜLER) ";
 
         #Write-Host "vermerk=$VERM1"
-        $command = $global:connection.CreateCommand()
+        $command = $global:connectionz.CreateCommand()
         $outObj.NR_SCHÜLER=$zeugnisObj.NR_SCHÜLER;
         $outObj.success=$true
-        $outObj.msg="Daten des Schülers $($zeugnisObj.VNAME) $($zeugnisObj.NNAME) Klasse $($zeugnisObj.KNAME) erfolgreich importiert!"
+        $outObj.msg="Daten des Schülers $($zeugnisObj.VNAME) $($zeugnisObj.NNAME) Klasse $($zeugnisObj.KL_NAME) erfolgreich importiert!"
         $outObj.warnings=$false;
         $outObj.Warning_msg="";
         $tst = Get-BZGrade -NR_SCHÜLER $zeugnisObj.NR_SCHÜLER;
@@ -590,7 +562,9 @@ function Set-BZGrade
             $attributes+="DATUM = '$Zeugnisdatum' "
         }
         else {
-            $attributes+="DATUM = '$($zeugnisObj.Zeugnisdatum)' "
+            if ($($zeugnisObj.Zeugnisdatum)) {
+                $attributes+="DATUM = '$($zeugnisObj.Zeugnisdatum)' "
+            }
         }
         if ([String]$zeugnisObj.Durchschnittnote -ne "") {
             if ($($Global:dnote[[String]$zeugnisObj.Durchschnittnote])) {
@@ -631,3 +605,161 @@ function Set-BZGrade
         $outObj    
     }
 }
+<#
+.Synopsis
+   Exportiert die Schülerdaten in eine Excel Tabelle
+.DESCRIPTION
+   Exportiert die Schülerdaten in eine Excel Tabelle
+.EXAMPLE
+   Get-BZGrade -NR_SCHÜLER 1576 | Export-BZGrade -PATH c:\Temp 
+   Liest die Zeugnisdaten des Schülers mit der NR 1576 und Exportiert die Tabelle nach c:\Temp
+.EXAMPLE
+   Get-BZGrade -NR_SCHÜLER 1576,1577 | Export-BZGrade -PATH c:\Temp -PASSWORD "geheim" 
+   Liest die Zeugnisdaten des Schüler mit den NR 1576 und 1577 und Exportiert die Tabelle nach c:\Temp und vergibt ein Kennwort
+.EXAMPLE
+   Get-BZGrade -KNAME FIAE15G | Export-BZGrade -PATH c:\Temp }
+   Liest die Zeugnisdaten der Schüler der Klasse FIAE15G und exportiert diese nach c:\Temp
+.EXAMPLE
+   Get-BZGrade -KNAME FIAE15G,FIAE16H |  Export-BZGrade  -PATH c:\Temp 
+   Liest die Zeugnisdaten der Schüler der Klassen FIAE15G und FIAE16H und exportiert diese nach c:\Temp
+.EXAMPLE
+   "FIAE15G","FIAE15H" | Get-BZGrade | Export-BZGrade -PATH c:\Temp 
+   Liest die Zeugnisdaten der Schüler der Klassen FIAE15G und FIAE15H und exportiert diese nach c:\Temp
+#>
+function Export-BZGrade {
+
+    [CmdletBinding()]
+    Param
+    (
+        # Zeugnisobjekt
+        [Parameter(Mandatory=$true,
+                   ValueFromPipeline=$true,
+                   Position=0)]
+        [Object]$zeugnisObj,
+        # Pdad f. den Export
+        [Parameter(Position=1)]
+        [string]$PATH=$HOME,
+        # Pdad f. den Export
+        [Parameter(Position=2)]
+        [string]$PASSWORD
+    )
+
+    Begin
+    {
+        #Write-Host "Begin"
+        $files=@();
+            
+    }
+    Process {
+        $filename = "\Zeugnisliste_$($zeugnisObj.KL_NAME).xlsx"
+
+        if (-not $files.Contains($($PATH+$filename))) {
+            
+            if (Test-Path $($PATH+$filename)) {
+                Write-Warning "File $($PATH+$filename) existiert bereits (skipped)";
+                return;
+            }
+            $files+=$($PATH+$filename);
+                  
+            $zeugnisObj | Export-Excel -Path ($PATH+$filename) -AutoSize -ClearSheet -CellStyleSB  {
+                param(
+                    $workSheet,
+                    $totalRows,
+                    $lastColumn,
+                    [OfficeOpenXml.Style.ExcelFillStyle]$Pattern=[OfficeOpenXml.Style.ExcelFillStyle]::Solid,
+                    [System.Drawing.Color]$Color=[System.Drawing.Color]::FromArgb(255,230,153)
+                )
+                foreach($c in $workSheet.cells) {                    
+                    if ($([String]$c.Value).length -eq 0) {
+                            $c.Style.Fill.PatternType=$Pattern
+                            $c.Style.Fill.BackgroundColor.SetColor($Color)
+                    }
+                }
+            }        
+        }
+        else {
+            $zeugnisObj | Export-Excel -Path ($PATH+$filename)  -Append -AutoSize -CellStyleSB {
+                param(
+                    $workSheet,
+                    $totalRows,
+                    $lastColumn,
+                    [OfficeOpenXml.Style.ExcelFillStyle]$Pattern=[OfficeOpenXml.Style.ExcelFillStyle]::Solid,
+                    [System.Drawing.Color]$Color=[System.Drawing.Color]::FromArgb(255,230,153)
+                )
+                foreach($c in $workSheet.cells) {                    
+                    if ($([String]$c.Value).length -eq 0) {
+                            $c.Style.Fill.PatternType=$Pattern
+                            $c.Style.Fill.BackgroundColor.SetColor($Color)
+                    }
+                }
+            }        
+        }
+    }
+    End {
+        #Write-Host "End"
+        if ($PASSWORD) {
+            foreach ($f in $files) {
+                $excel = new-object -comobject Excel.Application
+                $excel.Visible = $false
+                $excel.DisplayAlerts = $False
+                $wb=$excel.Workbooks.Open($f);
+                $xlFixedFormat = [Microsoft.Office.Interop.Excel.XlFileFormat]::xlWorkbookDefault
+                $wb.SaveAs($f,$xlFixedFormat,$PASSWORD);
+                $excel.Quit()
+            }
+        }
+        $files
+    }
+ }
+
+<#
+.Synopsis
+   Importiert die Zeugnisdaten aus einer Excel Tabelle
+.DESCRIPTION
+   Importiert die Zeugnisdaten aus einer Excel Tabelle
+.EXAMPLE
+   Import-BZGrade -PATH c:\Temp\Zeugnisliste_FIAE15G.xlsx 
+.EXAMPLE
+   "c:\Temp\Zeugnisliste_FIAE15G.xlsx","c:\Temp\Zeugnisliste_FIAE15G.xlsx" | Import-BZGrade 
+.EXAMPLE
+   Get-ChildItem C:\Temp\*.xlsx | Import-BZGRade
+.EXAMPLE
+    Get-ChildItem C:\Temp\*.xlsx | Import-BZGRade | Set-BZGRade | Export-Excel -Path $HOME\Report.xlsx -ClearSheet -AutoSize -Show
+#>
+function Import-BZGrade {
+
+    [CmdletBinding()]
+    Param
+    (
+        # Zeugnisobjekt
+        [Parameter(Mandatory=$true,
+                   ValueFromPipeline=$true,
+                   Position=0)]
+        [Alias("Name")]
+        [string]$PATH=$HOME,
+        # Pdad f. den Export
+        [Parameter(Position=1)]
+        [string]$PASSWORD
+    )
+
+    Begin
+    {
+    }
+    Process {
+        if ($PASSWORD) {
+            $out=Import-Excel -Path $PATH -Password $PASSWORD
+        }
+        else {
+            $out=Import-Excel -Path $PATH 
+        }
+        for ($num=1;$num -le 4;$num++) {
+            if(Get-Member -inputobject $out -name ("VERM$num") -Membertype Properties ){
+                $out."VERM$num" = $([String]$out."VERM$num").Replace(",",".")
+            }
+        }
+        $out
+
+    }
+    End {
+    }
+ }
