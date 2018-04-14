@@ -5,7 +5,7 @@
 .DESCRIPTION
    Anmelden an Webuntis
 .EXAMPLE
-   login-Untis -url https://demo.webuntis.com/WebUntis/jsonrpc.do?school=demo_kb -credentails (get-cretendials Goethe)
+   login-Untis -url https://demo.webuntis.com/WebUntis/jsonrpc.do?school=demo_kb -credential (Get-Credential Goethe)
 
 #>
 function Login-Untis
@@ -65,7 +65,7 @@ function Login-Untis
             $r
 
         }  
-        $ks=Set-Keystore -key "webuntis" -server $base -credential $credential       
+        Set-Keystore -key "webuntis" -server $base -credential $credential       
     }
 }
 
