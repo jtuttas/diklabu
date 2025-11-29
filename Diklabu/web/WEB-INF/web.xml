@@ -9,7 +9,7 @@
         <!-- Register resources and providers -->
         <init-param>
             <param-name>jersey.config.server.provider.packages</param-name>
-            <param-value>com.jersey.series.upload.download.service</param-value>
+            <param-value>de.tuttas.restful</param-value>
         </init-param>
         <init-param>
             <param-name>jersey.config.server.provider.classnames</param-name>
@@ -27,7 +27,7 @@
     </servlet>
     <servlet-mapping>
         <servlet-name>jersey-servlet</servlet-name>
-        <url-pattern>/api/v1/schueler/bilder/*</url-pattern>
+        <url-pattern>/api/v1/*</url-pattern>
     </servlet-mapping>
     <servlet>
         <servlet-name>DokuServlet</servlet-name>
